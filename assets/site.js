@@ -54,9 +54,69 @@
     document.addEventListener("keydown", function (e) {
       if (e.key === "Escape") setOpen(false);
     });
+    // Close only once the burger is really gone (desktop layout). Phones and
+    // tablets fire resize when the address bar slides away while scrolling.
+    function burgerShown() {
+      for (var i = 0; i < btns.length; i++) if (btns[i].offsetParent !== null) return true;
+      return false;
+    }
     window.addEventListener("resize", function () {
-      if (window.innerWidth >= 768) setOpen(false);
+      if (!burgerShown()) setOpen(false);
     });
+    // Coming back with the Back button restores the page as it was left.
+    window.addEventListener("pageshow", function () { setOpen(false); });
+  }
+
+  // ---- Image viewer ---------------------------------------------------------
+  // Squarespace opened case-study images full screen when clicked. Its script
+  // is gone, so this brings that back: click or tap an image to see it large,
+  // pinch or scroll to look closer, and close with the X, Escape or a tap.
+  function initLightbox() {
+    var triggers = document.querySelectorAll(".js-lightbox-trigger");
+    if (!triggers.length) return;
+    var box = document.createElement("div");
+    box.className = "site-lightbox";
+    box.setAttribute("role", "dialog");
+    box.setAttribute("aria-modal", "true");
+    box.setAttribute("aria-label", "Image viewer");
+    box.hidden = true;
+    box.innerHTML = '<button type="button" class="site-lightbox-close" aria-label="Close image">' +
+      '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19" stroke="currentColor" stroke-width="1.6" fill="none"/></svg></button>' +
+      '<div class="site-lightbox-stage"><img alt=""></div>';
+    document.body.appendChild(box);
+    var img = box.querySelector("img"), closeBtn = box.querySelector(".site-lightbox-close");
+    var lastFocus = null;
+    function open(src, alt, from) {
+      lastFocus = from;
+      img.src = src; img.alt = alt || "";
+      box.hidden = false;
+      document.documentElement.classList.add("site-lightbox-open");
+      requestAnimationFrame(function () { box.classList.add("is-open"); });
+      closeBtn.focus({ preventScroll: true });
+    }
+    function close() {
+      if (box.hidden) return;
+      box.classList.remove("is-open");
+      document.documentElement.classList.remove("site-lightbox-open");
+      setTimeout(function () { box.hidden = true; img.removeAttribute("src"); }, 200);
+      if (lastFocus) lastFocus.focus({ preventScroll: true });
+    }
+    triggers.forEach(function (t) {
+      var i = t.querySelector("img");
+      if (!i) return;
+      t.addEventListener("click", function (e) {
+        e.preventDefault();
+        open(i.getAttribute("data-image") || i.currentSrc || i.src, i.alt, t);
+      });
+    });
+    closeBtn.addEventListener("click", close);
+    box.addEventListener("click", function (e) { if (e.target !== img) close(); });
+    document.addEventListener("keydown", function (e) {
+      if (box.hidden) return;
+      if (e.key === "Escape") close();
+      if (e.key === "Tab") { e.preventDefault(); closeBtn.focus(); }
+    });
+    window.addEventListener("pageshow", close);
   }
 
   // ---- Generative gradient -----------------------------------------------
@@ -404,6 +464,82 @@
     });
   }
 
+  // Squarespace's layout grid lets some text blocks share rows on purpose. At
+  // in-between widths (tablets, small laptops) a narrower column makes the text
+  // taller and it runs into the block below. When that happens, nudge the lower
+  // block down just enough; the grid rows grow and the rest of the page follows.
+  function initNoOverlap() {
+    var grids = document.querySelectorAll(".fluid-engine");
+    if (!grids.length) return;
+    var GAP = 18;
+    function isText(b) { return !b.querySelector("img") && b.textContent.trim().length > 0; }
+    // In narrow columns (tablet widths) a long word like "Collaborators" can't
+    // fit and gets split mid-word. Shrink that text just enough to fit whole
+    // words, never below 78% of its designed size.
+    var ctx = document.createElement("canvas").getContext("2d");
+    var textSel = ".sqs-html-content p, .sqs-html-content h1, .sqs-html-content h2, .sqs-html-content h3, .sqs-html-content h4, .sqs-html-content li";
+    function fitWords(g) {
+      g.querySelectorAll(textSel).forEach(function (el) {
+        if (el.dataset.fitWords) { el.style.fontSize = ""; delete el.dataset.fitWords; }
+      });
+      if (window.innerWidth < 768) return; // phones use the one-column layout
+      g.querySelectorAll(textSel).forEach(function (el) {
+        var w = el.clientWidth;
+        if (!w || el.closest(".sqsrte-scaled-text-container")) return;
+        var cs = getComputedStyle(el);
+        ctx.font = cs.fontStyle + " " + cs.fontWeight + " " + cs.fontSize + " " + cs.fontFamily;
+        var longest = 0;
+        el.textContent.split(/[\s\u00a0]+/).forEach(function (word) {
+          if (word.length > 3) longest = Math.max(longest, ctx.measureText(word).width);
+        });
+        if (longest <= w) return;
+        var fs = parseFloat(cs.fontSize);
+        var next = Math.max(fs * 0.78, fs * (w / longest) * 0.97);
+        el.style.fontSize = next.toFixed(2) + "px";
+        el.dataset.fitWords = "1";
+      });
+    }
+    function fix() {
+      grids.forEach(fitWords);
+      grids.forEach(function (g) {
+        var blocks = Array.prototype.filter.call(g.children, function (b) {
+          return b.classList.contains("fe-block") && isText(b);
+        });
+        blocks.forEach(function (b) { b.style.marginTop = ""; });
+        for (var pass = 0; pass < 4; pass++) {
+          var moved = false;
+          var rects = blocks.map(function (b) {
+              // The block itself stretches to fill its grid rows; measure the text inside it.
+              var r = b.getBoundingClientRect();
+              var c = b.querySelector(".sqs-block-content") || b;
+              var bottom = r.top;
+              Array.prototype.forEach.call(c.children, function (k) { bottom = Math.max(bottom, k.getBoundingClientRect().bottom); });
+              return { b: b, r: { top: r.top, left: r.left, right: r.right, bottom: bottom, height: r.height } };
+            })
+            .filter(function (x) { return x.r.height > 0; })
+            .sort(function (x, y) { return x.r.top - y.r.top; });
+          for (var i = 0; i < rects.length && !moved; i++) {
+            for (var j = i + 1; j < rects.length; j++) {
+              var A = rects[i].r, B = rects[j].r;
+              var ox = Math.min(A.right, B.right) - Math.max(A.left, B.left);
+              if (ox < 4 || B.top <= A.top + 1 || B.top >= A.bottom - 2) continue;
+              var cur = parseFloat(rects[j].b.style.marginTop) || 0;
+              rects[j].b.style.marginTop = (cur + A.bottom - B.top + GAP) + "px";
+              moved = true; break;
+            }
+          }
+          if (!moved) break;
+        }
+      });
+    }
+    var pending = 0;
+    function schedule() { cancelAnimationFrame(pending); pending = requestAnimationFrame(fix); }
+    schedule();
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(schedule);
+    window.addEventListener("resize", schedule);
+    window.addEventListener("load", schedule);
+  }
+
   function init() {
     initMarquees();
     initHeader();
@@ -411,6 +547,8 @@
     initTextShapes();
     initFades();
     initMenu();
+    initNoOverlap();
+    initLightbox();
     document.querySelectorAll('[data-controller="BackgroundGradient"] .section-background-canvas')
       .forEach(initGradient);
   }
