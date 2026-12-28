@@ -64,28 +64,29 @@
   // "black" (dark olive), radius 50%, follows the cursor (speed 90), with a
   // flowing distortion (intensity 60, complexity 12, direction 269deg).
   var VERT = "attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}";
+  // Liquid glow: a soft blob under the cursor plus a few blobs that fall down
+  // the screen and curve around it. All are summed as soft fields (metaballs),
+  // so blobs merge and stretch like liquid when they meet. A gentle downward
+  // wobble keeps the edges organic. Units: the section's shorter side.
+  var NBLOBS = 5;
   var FRAG = [
     "precision highp float;",
     "uniform vec2 res;uniform vec2 m;uniform float t;uniform vec3 c0;uniform vec3 c1;",
+    "uniform vec4 b[" + NBLOBS + "];",
     "vec2 h(vec2 p){p=vec2(dot(p,vec2(127.1,311.7)),dot(p,vec2(269.5,183.3)));return -1.+2.*fract(sin(p)*43758.5453);}",
-    "float n(vec2 p){vec2 i=floor(p),f=fract(p),u=f*f*(3.-2.*f);",
+    "float n(vec2 p){vec2 i=floor(p),f=fract(p),u=f*f*f*(f*(f*6.-15.)+10.);",
     " return mix(mix(dot(h(i),f),dot(h(i+vec2(1,0)),f-vec2(1,0)),u.x),mix(dot(h(i+vec2(0,1)),f-vec2(0,1)),dot(h(i+vec2(1,1)),f-vec2(1,1)),u.x),u.y);}",
     "void main(){",
-    // Units of the section's shorter side, so the blob keeps its size on
-    // tall phone screens as well as wide desktops.
     " float u=min(res.x,res.y);",
     " vec2 q=gl_FragCoord.xy/u;",
-    // Smooth distortion that flows downward (Squarespace: direction 269deg),
-    // so soft lobes of the glow stretch off and drift down like falling blobs.
-    // Low frequency, two gentle layers: smooth, never spotty.
-    " vec2 fl=vec2(0.,t*.16);",
-    " vec2 w=vec2(n(q*1.05+fl),n(q*1.05+vec2(5.2,1.3)+fl*1.15));",
-    " vec2 w2=vec2(n(q*2.1+fl*1.7+vec2(2.7,.4)),n(q*2.1+vec2(8.1,3.3)+fl*1.9));",
-    " q+=w*.95+w2*.2;",
+    " vec2 fl=vec2(0.,t*.12);",
+    " q+=.13*vec2(n(q*1.3+fl),n(q*1.3+vec2(5.2,1.3)+fl));",
     " vec2 c=m*res/u;",
-    " float d=length(q-c)/.78;",
-    " float g=smoothstep(.06,1.,clamp(d,0.,1.));",
-    " vec3 col=mix(c0,c1,g);",
+    " vec2 d=q-c;",
+    " float F=exp(-dot(d,d)/(2.*.2*.2));",
+    " for(int i=0;i<" + NBLOBS + ";i++){vec2 e=q-b[i].xy;e.y/=1.7;F+=b[i].w*exp(-dot(e,e)/(2.*b[i].z*b[i].z));}",
+    " float g=1.-exp(-1.9*F);g=smoothstep(.03,.88,g);",
+    " vec3 col=mix(c1,c0,g);",
     " float gr=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453);",
     " gl_FragColor=vec4(col+(gr-.5)/255.,1.);",
     "}"
@@ -128,7 +129,7 @@
     gl.enableVertexAttribArray(loc);
     gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
     var U = {};
-    ["res", "m", "t", "c0", "c1"].forEach(function (k) { U[k] = gl.getUniformLocation(prog, k); });
+    ["res", "m", "t", "c0", "c1", "b"].forEach(function (k) { U[k] = gl.getUniformLocation(prog, k); });
     gl.uniform3fv(U.c0, start);
     gl.uniform3fv(U.c1, end);
 
@@ -171,6 +172,45 @@
         pauseBtn.setAttribute("aria-label", paused ? "Play Background" : "Pause Background");
       });
     }
+    // Falling blobs, in units of the section's shorter side (y up).
+    var blobs = [], blobData = new Float32Array(NBLOBS * 4);
+    function dims() {
+      var u = Math.min(canvas.width, canvas.height) || 1;
+      return { w: canvas.width / u, h: canvas.height / u };
+    }
+    function spawn(bl, first) {
+      var D = dims();
+      bl.x = Math.random() * D.w;
+      bl.y = first ? Math.random() * (D.h + 0.8) : D.h + 0.35 + Math.random() * 0.5;
+      bl.r = 0.12 + Math.random() * 0.08;          // blob size
+      bl.s = 0.16 + Math.random() * 0.18;          // strength (softer than the main blob)
+      bl.v = 0.13 + Math.random() * 0.08;          // fall speed: a medium pace
+      bl.ph = Math.random() * 6.283;
+      bl.vx = 0;
+    }
+    for (var i = 0; i < NBLOBS; i++) { blobs.push({}); spawn(blobs[i], true); }
+    function stepBlobs(dt) {
+      var D = dims(), cx = cur.x * D.w, cy = cur.y * D.h;
+      blobs.forEach(function (bl, i) {
+        bl.ph += dt * 0.7;
+        bl.y -= bl.v * dt;
+        // Flow around the cursor blob like water around a stone: push out
+        // and swirl sideways when close, then relax back to falling.
+        var dx = bl.x - cx, dy = bl.y - cy, dist = Math.sqrt(dx * dx + dy * dy) || 1e-3;
+        var R = 0.42;
+        if (dist < R) {
+          var f = (R - dist) / R;
+          var side = dx >= 0 ? 1 : -1;
+          bl.vx += (dx / dist * 0.9 + side * 0.6 * Math.max(0, dy / dist + 0.3)) * f * f * dt * 3;
+        }
+        bl.vx += Math.sin(bl.ph) * 0.02 * dt;      // gentle sway
+        bl.vx *= Math.exp(-dt * 1.2);
+        bl.x += bl.vx * dt;
+        if (bl.y < -0.45 || bl.x < -0.6 || bl.x > D.w + 0.6) spawn(bl, false);
+        blobData[i * 4] = bl.x; blobData[i * 4 + 1] = bl.y;
+        blobData[i * 4 + 2] = bl.r; blobData[i * 4 + 3] = bl.s;
+      });
+    }
     var t0 = performance.now(), last = t0, clock = 0;
     function frame(now) {
       var dt = Math.min((now - last) / 1000, 0.1); last = now;
@@ -183,10 +223,12 @@
           target.x = 0.5 + 0.12 * Math.sin(t * 0.21);
           target.y = 0.62 + 0.1 * Math.cos(t * 0.17);
         }
-        var k = 1 - Math.exp(-dt * 2.2); // follow speed
+        var k = 1 - Math.exp(-dt * 4.5); // follow speed: close behind the cursor
         cur.x += (target.x - cur.x) * k;
         cur.y += (target.y - cur.y) * k;
         gl.uniform2f(U.m, cur.x, cur.y);
+        if (!paused) stepBlobs(dt);
+        gl.uniform4fv(U.b, blobData);
         gl.uniform1f(U.t, t);
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       }
