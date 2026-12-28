@@ -70,16 +70,18 @@
     "vec2 h(vec2 p){p=vec2(dot(p,vec2(127.1,311.7)),dot(p,vec2(269.5,183.3)));return -1.+2.*fract(sin(p)*43758.5453);}",
     "float n(vec2 p){vec2 i=floor(p),f=fract(p),u=f*f*(3.-2.*f);",
     " return mix(mix(dot(h(i),f),dot(h(i+vec2(1,0)),f-vec2(1,0)),u.x),mix(dot(h(i+vec2(0,1)),f-vec2(0,1)),dot(h(i+vec2(1,1)),f-vec2(1,1)),u.x),u.y);}",
-    "float fbm(vec2 p){float v=0.,a=.5;for(int k=0;k<4;k++){v+=a*n(p);p*=2.02;a*=.5;}return v;}",
     "void main(){",
-    " vec2 uv=gl_FragCoord.xy/res;float asp=res.x/res.y;",
-    " vec2 q=vec2(uv.x*asp,uv.y);",
-    " vec2 dir=vec2(cos(radians(269.)),sin(radians(269.)));",
-    " vec2 w=vec2(fbm(q*1.6+dir*t*.06+t*.025),fbm(q*1.6+vec2(5.2,1.3)-dir*t*.05));",
-    " q+=w*.85;",
-    " vec2 c=vec2(m.x*asp,m.y);",
-    " float d=length(q-c)/.5;",
-    " float g=smoothstep(0.,1.,clamp(d,0.,1.));",
+    // Units of the section's shorter side, so the blob keeps its size on
+    // tall phone screens as well as wide desktops.
+    " float u=min(res.x,res.y);",
+    " vec2 q=gl_FragCoord.xy/u;",
+    // One smooth, low-frequency warp (no fine detail) so the glow stays a
+    // single soft blob whose outline slowly breathes and drifts.
+    " vec2 w=vec2(n(q*.75+vec2(0.,-t*.07)),n(q*.75+vec2(4.3,1.7)+vec2(t*.05,0.)));",
+    " q+=w*.38;",
+    " vec2 c=m*res/u;",
+    " float d=length(q-c)/.8;",
+    " float g=smoothstep(.04,1.,clamp(d,0.,1.));",
     " vec3 col=mix(c0,c1,g);",
     " float gr=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453);",
     " gl_FragColor=vec4(col+(gr-.5)/255.,1.);",
@@ -304,11 +306,14 @@
       header.classList.toggle("shrink", y > 5);
       if (scrollBack && !document.body.classList.contains("header--menu-open")) {
         var hide = y > header.offsetHeight && y > lastY;
-        header.style.transform = hide ? "translateY(-100%)" : "translateY(0)";
+        // Move with `top`, not `transform`: a transform would trap the
+        // full-screen mobile menu (which lives inside the header) in the
+        // header's own box.
+        header.style.top = hide ? -header.offsetHeight + "px" : "0px";
       }
       lastY = y;
     }
-    header.style.transition = "background 300ms ease-in-out, transform 300ms ease-in-out";
+    header.style.transition = "background 300ms ease-in-out, top 300ms ease-in-out";
     window.addEventListener("scroll", function () {
       if (!ticking) { ticking = true; requestAnimationFrame(update); }
     }, { passive: true });
@@ -364,12 +369,6 @@
     document.querySelectorAll('[data-controller="BackgroundGradient"] .section-background-canvas')
       .forEach(initGradient);
   }
-  // Password-protected pages start locked; gate.js calls SummerSite.init()
-  // once the page content has been decrypted.
-  window.SummerSite = { init: init };
-  function autoInit() {
-    if (!document.documentElement.classList.contains("gate-locked")) init();
-  }
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", autoInit);
-  else autoInit();
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
+  else init();
 })();
