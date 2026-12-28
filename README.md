@@ -24,6 +24,18 @@ Each page is a single `index.html` in its folder, so `/about` and `/about/` both
 - `assets/img/` has every image, converted to WebP (GIFs are unchanged).
 - `assets/fonts/` has Instrument Serif and Spectral.
 
+## Password-protected pages
+
+`/yca/` is encrypted, so the public repo never contains its text or its own images. The page and those images are encrypted with AES-256-GCM, using a key derived from the password. `assets/gate.js` decrypts them in the visitor's browser once they enter the password, and the page stays unlocked for the rest of that browser session.
+
+To change the password or update the page, re-run the tool on the unencrypted copy, which lives outside this repo:
+
+```bash
+node tools/encrypt-page.mjs <plain-page.html> <plain-images-folder> yca/index.html
+```
+
+It asks for the password twice and doesn't show it as you type. Commit `yca/index.html` and `assets/locked/`. Never commit the unencrypted copy.
+
 ## Editing
 
 - **Text:** open the page's `index.html`, search for the words, and change them.

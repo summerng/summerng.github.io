@@ -364,6 +364,12 @@
     document.querySelectorAll('[data-controller="BackgroundGradient"] .section-background-canvas')
       .forEach(initGradient);
   }
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
-  else init();
+  // Password-protected pages start locked; gate.js calls SummerSite.init()
+  // once the page content has been decrypted.
+  window.SummerSite = { init: init };
+  function autoInit() {
+    if (!document.documentElement.classList.contains("gate-locked")) init();
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", autoInit);
+  else autoInit();
 })();
