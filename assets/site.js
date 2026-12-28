@@ -75,13 +75,16 @@
     // tall phone screens as well as wide desktops.
     " float u=min(res.x,res.y);",
     " vec2 q=gl_FragCoord.xy/u;",
-    // One smooth, low-frequency warp (no fine detail) so the glow stays a
-    // single soft blob whose outline slowly breathes and drifts.
-    " vec2 w=vec2(n(q*.75+vec2(0.,-t*.07)),n(q*.75+vec2(4.3,1.7)+vec2(t*.05,0.)));",
-    " q+=w*.38;",
+    // Smooth distortion that flows downward (Squarespace: direction 269deg),
+    // so soft lobes of the glow stretch off and drift down like falling blobs.
+    // Low frequency, two gentle layers: smooth, never spotty.
+    " vec2 fl=vec2(0.,t*.16);",
+    " vec2 w=vec2(n(q*1.05+fl),n(q*1.05+vec2(5.2,1.3)+fl*1.15));",
+    " vec2 w2=vec2(n(q*2.1+fl*1.7+vec2(2.7,.4)),n(q*2.1+vec2(8.1,3.3)+fl*1.9));",
+    " q+=w*.95+w2*.2;",
     " vec2 c=m*res/u;",
-    " float d=length(q-c)/.8;",
-    " float g=smoothstep(.04,1.,clamp(d,0.,1.));",
+    " float d=length(q-c)/.78;",
+    " float g=smoothstep(.06,1.,clamp(d,0.,1.));",
     " vec3 col=mix(c0,c1,g);",
     " float gr=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453);",
     " gl_FragColor=vec4(col+(gr-.5)/255.,1.);",
