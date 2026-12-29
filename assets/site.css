@@ -83,3 +83,19 @@ body.header--menu-open header.header {
 html.site-lightbox-open, html.site-lightbox-open body { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) { .site-lightbox { transition: none; } }
 
+
+/* Homepage project cards: when the cards stack (below 768px), keep each
+   image's own shape so nothing gets cropped (e.g. the Stressbusters spiral). */
+@media (max-width: 767px){
+  .fe-block:has(a[href="/yahoo"] img),
+  .fe-block:has(a[href="/lendingtree"] img),
+  .fe-block:has(a[href="/stressbusters"] img),
+  .fe-block:has(a[href="/yca"] img){align-self:start;height:auto!important;aspect-ratio:2400/1361}
+}
+
+/* About photo: the arch keeps the same 2:3 shape at every screen size, as on
+   Squarespace, instead of turning wide on phones or stretching tall on big screens. */
+.fe-block-yui_3_17_2_1_1703373149032_15300{height:auto!important;align-self:start}
+.fe-block-yui_3_17_2_1_1703373149032_15300 .fluid-image-container{
+  width:clamp(200px,31vw,420px)!important;max-width:100%;height:auto!important;
+  aspect-ratio:2/3;margin:0 auto!important}

@@ -244,7 +244,7 @@
       bl.y = first ? Math.random() * (D.h + 0.8) : D.h + 0.35 + Math.random() * 0.5;
       bl.r = 0.12 + Math.random() * 0.08;          // blob size
       bl.s = 0.16 + Math.random() * 0.18;          // strength (softer than the main blob)
-      bl.v = 0.13 + Math.random() * 0.08;          // fall speed: a medium pace
+      bl.v = 0.21 + Math.random() * 0.12;          // fall speed: brisk, about 1.6x the first pass
       bl.ph = Math.random() * 6.283;
       bl.vx = 0;
     }
@@ -261,10 +261,10 @@
         if (dist < R) {
           var f = (R - dist) / R;
           var side = dx >= 0 ? 1 : -1;
-          bl.vx += (dx / dist * 0.9 + side * 0.6 * Math.max(0, dy / dist + 0.3)) * f * f * dt * 3;
+          bl.vx += (dx / dist * 0.9 + side * 0.6 * Math.max(0, dy / dist + 0.3)) * f * f * dt * 4.5;
         }
         bl.vx += Math.sin(bl.ph) * 0.02 * dt;      // gentle sway
-        bl.vx *= Math.exp(-dt * 1.2);
+        bl.vx *= Math.exp(-dt * 1.6);
         bl.x += bl.vx * dt;
         if (bl.y < -0.45 || bl.x < -0.6 || bl.x > D.w + 0.6) spawn(bl, false);
         blobData[i * 4] = bl.x; blobData[i * 4 + 1] = bl.y;
@@ -438,7 +438,7 @@
       if (!period) return;
       var dir = m.getAttribute("data-animation-direction") === "left" ? -1 : 1;
       var speed = parseFloat(m.getAttribute("data-animation-speed")) || 1;
-      var pxPerSec = 60 * speed;
+      var pxPerSec = 120 * speed; // matches the live banner: ~120 screen px/s at every width
       var offset = parseFloat(tp.getAttribute("startOffset")) || 0;
       var visible = true, hover = false;
       if (m.getAttribute("data-paused-on-hover") === "true") {
